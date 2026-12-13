@@ -166,7 +166,7 @@ pub fn activate(app: &adw::Application) {
     };
 
     wire_handlers(&ui, &state);
-    setup_row_menu(&ui);
+    setup_row_menu(&ui, &state);
     setup_shortcuts(&ui);
     #[cfg(debug_assertions)]
     if std::env::var_os("NETWORK_SCANNER_DEMO").is_some() {
@@ -417,7 +417,16 @@ fn start_scan(ui: &Ui, state: &Rc<State>) {
                     state.results.borrow_mut().set_hostname(ip, name);
                 }
                 ScanEvent::HostMac { ip, mac, vendor } => {
-                    state.results.borrow_mut().set_mac(ip, mac, vendor);
+                    state.results.borrow_mut().set_mac(ip, mac.clone(), vendor);
+                    if let Some(mac) = mac {
+                        let name = state
+                            .settings
+                            .borrow()
+                            .names
+                            .get(&mac.to_lowercase())
+                            .cloned();
+                        state.results.borrow_mut().set_custom_name(ip, name);
+                    }
                 }
                 ScanEvent::Progress { done, alive, open } => {
                     ui.progress.set_fraction(if total == 0 {
@@ -525,19 +534,25 @@ fn focus_is_text(window: &adw::ApplicationWindow) -> bool {
     gtk::prelude::GtkWindowExt::focus(window).is_some_and(|widget| widget.is::<gtk::Editable>())
 }
 
-fn setup_row_menu(ui: &Ui) {
+fn setup_row_menu(ui: &Ui, state: &Rc<State>) {
     let menu = gio::Menu::new();
     menu.append(Some("Copy IP"), Some("win.copy-ip"));
     menu.append(Some("Copy hostname"), Some("win.copy-hostname"));
     menu.append(Some("Copy MAC address"), Some("win.copy-mac"));
+    menu.append(Some("Set name"), Some("win.set-name"));
+    menu.append(Some("Clear name"), Some("win.clear-name"));
     menu.append(Some("Open in browser"), Some("win.open-browser"));
 
     let copy_ip = gio::SimpleAction::new("copy-ip", None);
     let copy_hostname = gio::SimpleAction::new("copy-hostname", None);
     let copy_mac = gio::SimpleAction::new("copy-mac", None);
+    let set_name = gio::SimpleAction::new("set-name", None);
+    let clear_name = gio::SimpleAction::new("clear-name", None);
     let open_browser = gio::SimpleAction::new("open-browser", None);
     copy_hostname.set_enabled(false);
     copy_mac.set_enabled(false);
+    set_name.set_enabled(false);
+    clear_name.set_enabled(false);
 
     {
         let ui = ui.clone();
@@ -569,6 +584,26 @@ fn setup_row_menu(ui: &Ui) {
     }
     {
         let ui = ui.clone();
+        let state = state.clone();
+        set_name.connect_activate(move |_, _| {
+            if selected_row(&ui.selection).is_some() {
+                set_name_dialog(&ui, &state);
+            }
+        });
+    }
+    {
+        let ui = ui.clone();
+        let state = state.clone();
+        clear_name.connect_activate(move |_, _| {
+            if let Some(row) = selected_row(&ui.selection)
+                && let Some(mac) = row.mac
+            {
+                apply_custom_name(&ui, &state, row.ip, &mac, None);
+            }
+        });
+    }
+    {
+        let ui = ui.clone();
         open_browser.connect_activate(move |_, _| {
             if let Some(row) = selected_row(&ui.selection) {
                 open_in_browser(&ui, &row);
@@ -580,17 +615,23 @@ fn setup_row_menu(ui: &Ui) {
     actions.add_action(&copy_ip);
     actions.add_action(&copy_hostname);
     actions.add_action(&copy_mac);
+    actions.add_action(&set_name);
+    actions.add_action(&clear_name);
     actions.add_action(&open_browser);
     ui.window.insert_action_group("win", Some(&actions));
 
     {
         let copy_mac = copy_mac.clone();
         let copy_hostname = copy_hostname.clone();
+        let set_name = set_name.clone();
+        let clear_name = clear_name.clone();
         ui.selection
             .connect_selection_changed(move |selection, _, _| {
                 let row = selected_row(selection);
                 copy_hostname.set_enabled(row.as_ref().is_some_and(|row| row.hostname.is_some()));
-                copy_mac.set_enabled(row.is_some_and(|row| row.mac.is_some()));
+                copy_mac.set_enabled(row.as_ref().is_some_and(|row| row.mac.is_some()));
+                set_name.set_enabled(row.as_ref().is_some_and(|row| row.mac.is_some()));
+                clear_name.set_enabled(row.as_ref().is_some_and(|row| row.custom_name.is_some()));
             });
     }
 
@@ -606,18 +647,91 @@ fn setup_row_menu(ui: &Ui) {
         let popover = popover.clone();
         let copy_mac = copy_mac.clone();
         let copy_hostname = copy_hostname.clone();
+        let set_name = set_name.clone();
+        let clear_name = clear_name.clone();
         gesture.connect_pressed(move |gesture, _n, x, y| {
             let Some(row) = selected_row(&ui.selection) else {
                 return;
             };
             copy_hostname.set_enabled(row.hostname.is_some());
             copy_mac.set_enabled(row.mac.is_some());
+            set_name.set_enabled(row.mac.is_some());
+            clear_name.set_enabled(row.custom_name.is_some());
             popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
             popover.popup();
             gesture.set_state(gtk::EventSequenceState::Claimed);
         });
     }
     ui.column_view.add_controller(gesture);
+}
+
+/// Stores a manual name for the host's MAC address and refreshes the row.
+fn apply_custom_name(ui: &Ui, state: &State, ip: Ipv4Addr, mac: &str, name: Option<String>) {
+    let key = mac.to_lowercase();
+    {
+        let mut settings = state.settings.borrow_mut();
+        match &name {
+            Some(name) => settings.names.insert(key, name.clone()),
+            None => settings.names.remove(&key),
+        };
+    }
+    if let Err(error) = state.settings.borrow().save() {
+        ui.status.set_text(&format!("Could not save name: {error}"));
+        return;
+    }
+    state.results.borrow_mut().set_custom_name(ip, name);
+}
+
+/// Edit dialog for the manual name of the selected host.
+#[allow(deprecated)] // gtk::Dialog is deprecated since 4.10 but still the simplest modal.
+fn set_name_dialog(ui: &Ui, state: &Rc<State>) {
+    let Some(row) = selected_row(&ui.selection) else {
+        return;
+    };
+    let Some(mac) = row.mac.clone() else {
+        return;
+    };
+
+    let dialog = gtk::Dialog::builder()
+        .title("Set name")
+        .transient_for(&ui.window)
+        .modal(true)
+        .build();
+    dialog.add_button("Cancel", gtk::ResponseType::Cancel);
+    dialog.add_button("Set name", gtk::ResponseType::Ok);
+    dialog.set_default_response(gtk::ResponseType::Ok);
+
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    body.set_margin_top(12);
+    body.set_margin_bottom(12);
+    body.set_margin_start(12);
+    body.set_margin_end(12);
+    let hint = gtk::Label::new(Some(&format!("Name for {} ({mac})", row.ip)));
+    hint.set_xalign(0.0);
+    let entry = gtk::Entry::new();
+    entry.set_text(row.custom_name.as_deref().unwrap_or(""));
+    entry.set_hexpand(true);
+    body.append(&hint);
+    body.append(&entry);
+    dialog.content_area().append(&body);
+
+    let dialog_ok = dialog.clone();
+    entry.connect_activate(move |_| {
+        dialog_ok.response(gtk::ResponseType::Ok);
+    });
+
+    let ui = ui.clone();
+    let state = state.clone();
+    dialog.connect_response(move |dialog, response| {
+        if response == gtk::ResponseType::Ok {
+            let name = entry.text().trim().to_string();
+            if !name.is_empty() {
+                apply_custom_name(&ui, &state, row.ip, &mac, Some(name));
+            }
+        }
+        dialog.destroy();
+    });
+    dialog.present();
 }
 
 fn setup_shortcuts(ui: &Ui) {
@@ -738,6 +852,11 @@ fn seed_demo(ui: &Ui, state: &State) {
         }
         results.finish_scan(true);
     }
+    // Demo a manual name so the bright Name column shows in screenshots.
+    state
+        .results
+        .borrow_mut()
+        .set_custom_name(Ipv4Addr::new(192, 0, 2, 10), Some("Office NAS".into()));
 
     ui.from_entry.set_text("192.0.2.0");
     ui.to_entry.set_text("192.0.2.255");

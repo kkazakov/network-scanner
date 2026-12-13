@@ -27,11 +27,14 @@ implementation with a GTK interface.
 - ICMP echo (unprivileged ping sockets) and parallel TCP connect probes.
 - Reverse-DNS hostnames, MAC addresses from the kernel neighbour table, and
   vendor names from the bundled IEEE OUI registry.
-- Six sortable columns: IP, ports, hostname, ping, MAC address, MAC vendor.
+- Six sortable columns: IP, ports, name, ping, MAC address, MAC vendor.
 - Re-scanning marks new hosts blue, changed values per cell, keeps vanished
   hosts red for three completed scans, then removes them.
-- Row selection with copy IP, copy hostname, copy MAC address and
-  open-in-browser actions.
+- Manual device names, keyed by MAC address and stored in
+  `~/.config/network-scanner/config.toml`; a manual name renders bright, a
+  discovered hostname renders dim.
+- Row selection with copy IP, copy hostname, copy MAC address, set name,
+  clear name and open-in-browser actions.
 - Settings for ports, connect timeout and theme, stored in
   `~/.config/network-scanner/config.toml`.
 
@@ -50,15 +53,15 @@ Download the package for your distribution from
 
 | Package | Distribution |
 |---|---|
-| `network-scanner_0.1.0_amd64.deb` | Debian 13+, Ubuntu 24.04+ |
-| `network-scanner-0.1.0-1-x86_64.pkg.tar.zst` | Arch Linux |
-| `network-scanner-0.1.0-x86_64.AppImage` | any Linux with GTK 4.12+ and libadwaita 1.4+ |
+| `network-scanner_0.2.0_amd64.deb` | Debian 13+, Ubuntu 24.04+ |
+| `network-scanner-0.2.0-1-x86_64.pkg.tar.zst` | Arch Linux |
+| `network-scanner-0.2.0-x86_64.AppImage` | any Linux with GTK 4.12+ and libadwaita 1.4+ |
 
 ```sh
-sudo dpkg -i network-scanner_0.1.0_amd64.deb
-sudo pacman -U network-scanner-0.1.0-1-x86_64.pkg.tar.zst
-chmod +x network-scanner-0.1.0-x86_64.AppImage
-./network-scanner-0.1.0-x86_64.AppImage
+sudo dpkg -i network-scanner_0.2.0_amd64.deb
+sudo pacman -U network-scanner-0.2.0-1-x86_64.pkg.tar.zst
+chmod +x network-scanner-0.2.0-x86_64.AppImage
+./network-scanner-0.2.0-x86_64.AppImage
 ```
 
 ## Build from source
@@ -79,8 +82,11 @@ artifact into `dist/`.
 3. Click a column header to sort; click it again to reverse.
 4. Select a row and right-click for:
    - **Copy IP** (Ctrl+C while no text field has focus)
-   - **Copy hostname**
+   - **Copy hostname**: copies the reverse-DNS name, never a manual name.
    - **Copy MAC address**
+   - **Set name**: opens a dialog; the name is stored against the device's
+     MAC address and shown in the Name column.
+   - **Clear name**: removes the manual name, shown only when one is set.
    - **Open in browser** (Ctrl+1): port 80, otherwise 443, otherwise 8080,
      otherwise plain `http://<ip>`.
 
@@ -88,7 +94,8 @@ Results persist across scans:
 
 - Hosts seen for the first time are blue.
 - Changed ports, hostname, MAC or vendor are blue in their cell. A hostname
-  appearing where there was none is not counted as a change.
+  appearing where there was none is not counted as a change, and a row with a
+  manual name never highlights.
 - Hosts that stop responding turn red and are removed after three completed
   scans without a response. A stopped scan never ages results.
 - Rows for addresses outside the scanned range are left untouched.

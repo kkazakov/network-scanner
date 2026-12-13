@@ -50,6 +50,8 @@ pub struct Settings {
     pub ports: Vec<u16>,
     pub connect_timeout_ms: u64,
     pub theme: Theme,
+    /// Manual display names keyed by lower-case MAC address.
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -58,6 +60,7 @@ impl Default for Settings {
             ports: DEFAULT_PORTS.to_vec(),
             connect_timeout_ms: DEFAULT_TIMEOUT_MS,
             theme: Theme::System,
+            names: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -162,6 +165,7 @@ mod tests {
             ports: vec![8080, 0, 443, 443],
             connect_timeout_ms: 1,
             theme: Theme::Dark,
+            names: Default::default(),
         };
         settings.normalize();
         assert_eq!(settings.ports, vec![443, 8080]);
@@ -187,6 +191,21 @@ mod tests {
         let text = toml::to_string(&settings).unwrap();
         let parsed: Settings = toml::from_str(&text).unwrap();
         assert_eq!(parsed, settings);
+    }
+
+    #[test]
+    fn names_roundtrip_and_default_empty() {
+        let mut settings = Settings::default();
+        assert!(settings.names.is_empty());
+        settings
+            .names
+            .insert("aa:bb:cc:dd:ee:ff".into(), "Office NAS".into());
+        let text = toml::to_string(&settings).unwrap();
+        let parsed: Settings = toml::from_str(&text).unwrap();
+        assert_eq!(parsed, settings);
+        // Old config files without a names table still load.
+        let old: Settings = toml::from_str("ports = [22]\n").unwrap();
+        assert!(old.names.is_empty());
     }
 
     #[test]

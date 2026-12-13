@@ -12,6 +12,8 @@ struct ColumnSpec {
     render: fn(&Row) -> String,
     expand: bool,
     changed: Option<fn(&Row) -> bool>,
+    /// CSS class for the cell text; manual names render bright, discovered ones dim.
+    color: Option<fn(&Row) -> &'static str>,
 }
 
 const COLUMNS: [ColumnSpec; 6] = [
@@ -21,6 +23,7 @@ const COLUMNS: [ColumnSpec; 6] = [
         render: |row| row.ip.to_string(),
         expand: false,
         changed: None,
+        color: None,
     },
     ColumnSpec {
         title: "Ports open",
@@ -28,13 +31,22 @@ const COLUMNS: [ColumnSpec; 6] = [
         render: Row::ports_text,
         expand: false,
         changed: Some(|row| row.changed.ports),
+        color: None,
     },
     ColumnSpec {
-        title: "Hostname",
-        key: SortKey::Hostname,
-        render: Row::hostname_text,
+        title: "Name",
+        key: SortKey::Name,
+        render: Row::name_text,
         expand: true,
-        changed: Some(|row| row.changed.hostname),
+        // A manual name hides the discovered hostname, so its changes are ignored.
+        changed: Some(|row| row.changed.hostname && row.custom_name.is_none()),
+        color: Some(|row| {
+            if row.custom_name.is_some() {
+                "name-manual"
+            } else {
+                "name-discovered"
+            }
+        }),
     },
     ColumnSpec {
         title: "Ping",
@@ -42,6 +54,7 @@ const COLUMNS: [ColumnSpec; 6] = [
         render: Row::ping_text,
         expand: false,
         changed: None,
+        color: None,
     },
     ColumnSpec {
         title: "MAC address",
@@ -49,6 +62,7 @@ const COLUMNS: [ColumnSpec; 6] = [
         render: Row::mac_text,
         expand: false,
         changed: Some(|row| row.changed.mac),
+        color: None,
     },
     ColumnSpec {
         title: "MAC vendor",
@@ -56,6 +70,7 @@ const COLUMNS: [ColumnSpec; 6] = [
         render: Row::vendor_text,
         expand: true,
         changed: Some(|row| row.changed.vendor),
+        color: None,
     },
 ];
 
@@ -110,6 +125,7 @@ fn make_column(spec: ColumnSpec) -> gtk::ColumnViewColumn {
 
     let render = spec.render;
     let changed = spec.changed;
+    let color = spec.color;
     factory.connect_bind(move |_, object| {
         let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
             return;
@@ -125,9 +141,14 @@ fn make_column(spec: ColumnSpec) -> gtk::ColumnViewColumn {
             return;
         };
         label.set_label(&render(&row));
+        label.remove_css_class("name-manual");
+        label.remove_css_class("name-discovered");
         label.remove_css_class("row-new");
         label.remove_css_class("row-missing");
         label.remove_css_class("cell-changed");
+        if let Some(color) = color {
+            label.add_css_class(color(&row));
+        }
         match row.status {
             RowStatus::New => label.add_css_class("row-new"),
             RowStatus::Missing => label.add_css_class("row-missing"),

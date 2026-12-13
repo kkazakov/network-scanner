@@ -19,7 +19,7 @@ pub struct ChangedFields {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortKey {
     Ip,
-    Hostname,
+    Name,
     Ports,
     Ping,
     Mac,
@@ -30,6 +30,8 @@ pub enum SortKey {
 pub struct Row {
     pub ip: Ipv4Addr,
     pub hostname: Option<String>,
+    /// Manual display name keyed by MAC address; wins over the hostname.
+    pub custom_name: Option<String>,
     pub open_ports: Vec<u16>,
     pub ping_ms: Option<f64>,
     pub mac: Option<String>,
@@ -43,6 +45,15 @@ pub struct Row {
 impl Row {
     pub fn hostname_text(&self) -> String {
         self.hostname.clone().unwrap_or_default()
+    }
+
+    /// Display name: the manual name when set, otherwise the discovered hostname.
+    pub fn name_text(&self) -> String {
+        self.custom_name
+            .as_deref()
+            .or(self.hostname.as_deref())
+            .unwrap_or_default()
+            .to_string()
     }
 
     pub fn ports_text(&self) -> String {
@@ -85,11 +96,12 @@ pub fn browser_url(row: &Row) -> String {
 pub fn compare(left: &Row, right: &Row, key: SortKey) -> Ordering {
     let primary = match key {
         SortKey::Ip => left.ip.cmp(&right.ip),
-        SortKey::Hostname => option_cmp(
-            left.hostname.as_deref(),
-            right.hostname.as_deref(),
-            |a, b| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()),
-        ),
+        SortKey::Name => {
+            let (name, other) = (left.name_text(), right.name_text());
+            option_cmp(Some(name.as_str()), Some(other.as_str()), |a, b| {
+                a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase())
+            })
+        }
         SortKey::Ports => (left.open_ports.len(), left.open_ports.first())
             .cmp(&(right.open_ports.len(), right.open_ports.first())),
         SortKey::Ping => option_cmp(left.ping_ms.as_ref(), right.ping_ms.as_ref(), |a, b| {
@@ -125,6 +137,7 @@ mod tests {
         Row {
             ip: Ipv4Addr::from(ip),
             hostname: None,
+            custom_name: None,
             open_ports: Vec::new(),
             ping_ms: None,
             mac: None,
@@ -164,12 +177,31 @@ mod tests {
     }
 
     #[test]
-    fn hostname_compare_is_case_insensitive() {
+    fn name_compare_is_case_insensitive() {
         let mut a = row([10, 0, 0, 1]);
         let mut b = row([10, 0, 0, 2]);
         a.hostname = Some("Alpha".into());
         b.hostname = Some("beta".into());
-        assert_eq!(compare(&a, &b, SortKey::Hostname), Ordering::Less);
+        assert_eq!(compare(&a, &b, SortKey::Name), Ordering::Less);
+    }
+
+    #[test]
+    fn custom_name_wins_over_hostname() {
+        let mut row = row([10, 0, 0, 1]);
+        row.hostname = Some("alpha.lan".into());
+        assert_eq!(row.name_text(), "alpha.lan");
+        row.custom_name = Some("Office NAS".into());
+        assert_eq!(row.name_text(), "Office NAS");
+    }
+
+    #[test]
+    fn name_sort_uses_custom_name() {
+        let mut a = row([10, 0, 0, 1]);
+        let mut b = row([10, 0, 0, 2]);
+        a.hostname = Some("zeta.lan".into());
+        b.hostname = Some("beta.lan".into());
+        a.custom_name = Some("Alpha".into());
+        assert_eq!(compare(&a, &b, SortKey::Name), Ordering::Less);
     }
 
     #[test]

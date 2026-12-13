@@ -76,6 +76,7 @@ impl Results {
                 let row = Row {
                     ip,
                     hostname: None,
+                    custom_name: None,
                     open_ports: Vec::new(),
                     ping_ms,
                     mac: None,
@@ -112,6 +113,13 @@ impl Results {
                 }
                 row.hostname = hostname;
             }
+        });
+    }
+
+    /// Sets or clears the manual display name; never flags a cell change.
+    pub fn set_custom_name(&mut self, ip: Ipv4Addr, name: Option<String>) {
+        self.update(ip, move |row| {
+            row.custom_name = name;
         });
     }
 
@@ -443,6 +451,29 @@ mod tests {
         let row = results.rows()[0].clone();
         assert_eq!(row.hostname.as_deref(), Some("alpha"));
         assert!(!row.changed.hostname);
+    }
+
+    #[test]
+    fn custom_name_survives_rescans() {
+        let mut results = Results::new();
+        results.start_scan(range());
+        results.host_alive(ip(1), None);
+        results.set_mac(ip(1), Some("aa:bb:cc:dd:ee:ff".into()), None);
+        results.set_custom_name(ip(1), Some("Office NAS".into()));
+        results.finish_scan(true);
+
+        results.start_scan(range());
+        results.host_alive(ip(1), None);
+        results.finish_scan(true);
+        let row = &results.rows()[0];
+        assert_eq!(row.custom_name.as_deref(), Some("Office NAS"));
+        assert!(!row.changed.hostname);
+
+        results.start_scan(range());
+        results.host_alive(ip(1), None);
+        results.set_custom_name(ip(1), None);
+        results.finish_scan(true);
+        assert_eq!(results.rows()[0].custom_name, None);
     }
 
     #[test]
