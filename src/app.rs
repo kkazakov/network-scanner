@@ -168,6 +168,10 @@ pub fn activate(app: &adw::Application) {
     wire_handlers(&ui, &state);
     setup_row_menu(&ui);
     setup_shortcuts(&ui);
+    #[cfg(debug_assertions)]
+    if std::env::var_os("NETWORK_SCANNER_DEMO").is_some() {
+        seed_demo(&ui, &state);
+    }
     ui.window.present();
 }
 
@@ -644,4 +648,101 @@ fn setup_shortcuts(ui: &Ui) {
         glib::Propagation::Proceed
     });
     window.add_controller(controller);
+}
+
+/// Fills the table with documentation-range hosts for screenshots and UI work.
+/// Only compiled into debug builds and only when `NETWORK_SCANNER_DEMO` is set.
+#[cfg(debug_assertions)]
+fn seed_demo(ui: &Ui, state: &State) {
+    let hosts: [(&str, &str, &[u16], f64, &str, &str); 8] = [
+        (
+            "192.0.2.1",
+            "router.lan",
+            &[22, 80, 8080],
+            1.2,
+            "4C:5E:0C:1A:2B:3C",
+            "Routerboard.com",
+        ),
+        (
+            "192.0.2.10",
+            "nas.local",
+            &[22, 80, 443],
+            0.8,
+            "00:11:32:4D:5E:6F",
+            "Synology Incorporated",
+        ),
+        (
+            "192.0.2.12",
+            "alpha.lan",
+            &[22, 443],
+            1.6,
+            "2C:CF:67:00:11:22",
+            "Raspberry Pi (Trading) Ltd",
+        ),
+        (
+            "192.0.2.14",
+            "workstation.lan",
+            &[22],
+            0.9,
+            "3C:22:FB:11:22:33",
+            "Apple",
+        ),
+        (
+            "192.0.2.17",
+            "camera.lan",
+            &[80, 554],
+            2.3,
+            "24:62:AB:AA:BB:CC",
+            "Espressif Inc.",
+        ),
+        (
+            "192.0.2.21",
+            "printer.local",
+            &[80, 443],
+            3.1,
+            "3C:2A:F4:12:34:56",
+            "Brother Industries",
+        ),
+        (
+            "192.0.2.33",
+            "raspberrypi.local",
+            &[22],
+            4.4,
+            "B8:27:EB:00:00:01",
+            "Raspberry Pi Foundation",
+        ),
+        (
+            "192.0.2.44",
+            "shield.local",
+            &[],
+            6.2,
+            "5A:2B:C2:00:00:01",
+            "",
+        ),
+    ];
+
+    let range = Range::from_network(Ipv4Addr::new(192, 0, 2, 0), 24);
+    {
+        let mut results = state.results.borrow_mut();
+        results.start_scan(range);
+        for (ip, hostname, ports, ping, mac, vendor) in hosts {
+            let ip: Ipv4Addr = ip.parse().expect("demo address");
+            results.host_alive(ip, Some(ping));
+            results.set_ports(ip, ports.to_vec());
+            results.set_hostname(ip, (!hostname.is_empty()).then(|| hostname.to_owned()));
+            results.set_mac(
+                ip,
+                Some(mac.to_owned()),
+                (!vendor.is_empty()).then(|| vendor.to_owned()),
+            );
+        }
+        results.finish_scan(true);
+    }
+
+    ui.from_entry.set_text("192.0.2.0");
+    ui.to_entry.set_text("192.0.2.255");
+    ui.mask_dropdown.set_selected(prefix_index(24));
+    ui.status.set_text("Finished in 2.4 s");
+    ui.progress.set_fraction(1.0);
+    ui.counts.set_text("IPs: 256   alive: 8   open: 7");
 }

@@ -8,6 +8,12 @@ Inspired by [Angry IP Scanner](https://angryip.org/)
 ([source code](https://github.com/angryip/ipscan)), an independent Rust
 implementation with a GTK interface.
 
+![Network Scanner window with sample scan results](docs/screenshot.png)
+
+*Sample results from the documentation range (`192.0.2.0/24`).*
+
+![Settings window with ports, connect timeout and theme](docs/settings.png)
+
 ## Features
 
 - IPv4 range scanning; the local network's range is pre-filled at launch.
