@@ -8,11 +8,17 @@ Inspired by [Angry IP Scanner](https://angryip.org/)
 ([source code](https://github.com/angryip/ipscan)), an independent Rust
 implementation with a GTK interface.
 
-![Network Scanner window with sample scan results](docs/screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot.png" alt="Network Scanner window with sample scan results">
+</picture>
 
 *Sample results from the documentation range (`192.0.2.0/24`).*
 
-![Settings window with ports, connect timeout and theme](docs/settings.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png">
+  <img src="docs/settings.png" alt="Settings window with ports, connect timeout and theme">
+</picture>
 
 ## Features
 
