@@ -1,0 +1,39 @@
+[package]
+name = "network-scanner"
+version = "0.1.0"
+edition = "2024"
+description = "GTK 4 LAN scanner for IPv4 ranges"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/kkazakov/network-scanner"
+homepage = "https://github.com/kkazakov/network-scanner"
+readme = "README.md"
+keywords = ["network", "scanner", "linux", "gtk"]
+categories = ["network-programming"]
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[lib]
+name = "network_scanner"
+path = "src/lib.rs"
+
+[[bin]]
+name = "network-scanner"
+path = "src/main.rs"
+
+[dependencies]
+gio = "0.22"
+glib = "0.22"
+gtk4 = { version = "0.11", features = ["v4_12"] }
+libadwaita = { version = "0.9", features = ["v1_4"] }
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+socket2 = "0.6"
+hickory-resolver = "0.26"
+if-addrs = "0.16"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+# once_cell is built with critical-section by hickory-proto; provide the std impl.
+critical-section = { version = "1", features = ["std"] }

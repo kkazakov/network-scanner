@@ -1,0 +1,28 @@
+.toolbar-row {
+  padding: 8px 12px;
+}
+
+.status-bar {
+  padding: 6px 12px;
+}
+
+label.row-new {
+  color: @blue_3;
+}
+
+label.row-missing {
+  color: @red_3;
+}
+
+label.status-warning {
+  color: @warning_color;
+}
+
+label.cell-changed {
+  color: @blue_3;
+}
+
+row:selected {
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @window_fg_color;
+}

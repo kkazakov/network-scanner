@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Network Scanner
+GenericName=LAN Scanner
+Comment=Scan an IPv4 network for live hosts, open ports and MAC addresses
+Exec=network-scanner
+Icon=org.wasp.NetworkScanner
+Terminal=false
+Categories=Network;
+Keywords=network;scanner;ip;port;lan;arp;
+StartupNotify=true
